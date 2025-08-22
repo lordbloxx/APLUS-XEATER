@@ -1,0 +1,413 @@
+--// APLUS 0X1 - Fixed & Enhanced Cheat Panel by lordblox_x
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local lp = Players.LocalPlayer
+local mouse = lp:GetMouse()
+
+-- Cleanup previous
+pcall(function() 
+    if getgenv().APLUS0X1 then 
+        getgenv().APLUS0X1:Destroy() 
+        getgenv().APLUS0X1 = nil
+    end
+end)
+
+-- State
+local gui = Instance.new("ScreenGui", game.CoreGui)
+getgenv().APLUS0X1 = gui
+gui.Name = "APLUS0X1"
+
+local dragToggle, dragInput, dragStart, startPos = nil, nil, nil, nil
+local TeleWalkOn, NoClipOn, InfJumpOn = false, false, false
+local conns = {}
+local targetPlayer = nil
+
+-- Modern UI
+local main = Instance.new("Frame")
+main.Size = UDim2.new(0, 250, 0, 380)  -- Increased height to fit all buttons
+main.Position = UDim2.new(0, 10, 0.5, -190)
+main.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+main.BorderSizePixel = 0
+main.ClipsDescendants = true  -- Prevent content from overflowing
+main.Parent = gui
+
+local corner = Instance.new("UICorner", main)
+corner.CornerRadius = UDim.new(0, 6)
+
+-- Title Bar (draggable area)
+local titleBar = Instance.new("Frame", main)
+titleBar.Size = UDim2.new(1, 0, 0, 30)
+titleBar.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+titleBar.BorderSizePixel = 0
+titleBar.ZIndex = 2
+
+local titleCorner = Instance.new("UICorner", titleBar)
+titleCorner.CornerRadius = UDim.new(0, 6)
+
+local title = Instance.new("TextLabel", titleBar)
+title.Size = UDim2.new(1, 0, 1, 0)
+title.Text = "APLUS 0X1"
+title.TextColor3 = Color3.fromRGB(220, 220, 220)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBold
+title.TextSize = 18
+
+-- Scrollable content area
+local scroll = Instance.new("ScrollingFrame", main)
+scroll.Size = UDim2.new(1, 0, 1, -30)
+scroll.Position = UDim2.new(0, 0, 0, 30)
+scroll.BackgroundTransparency = 1
+scroll.ScrollBarThickness = 4
+scroll.ScrollBarImageColor3 = Color3.fromRGB(100, 100, 100)
+scroll.CanvasSize = UDim2.new(0, 0, 0, 550)  -- Enough space for all buttons
+
+local layout = Instance.new("UIListLayout", scroll)
+layout.Padding = UDim.new(0, 8)
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+local padding = Instance.new("UIPadding", scroll)
+padding.PaddingTop = UDim.new(0, 10)
+padding.PaddingLeft = UDim.new(0, 10)
+padding.PaddingRight = UDim.new(0, 10)
+
+-- Manual Drag System (fixed)
+local function makeDraggable(dragFrame, mainFrame)
+    dragFrame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragToggle = true
+            dragStart = input.Position
+            startPos = mainFrame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragToggle = false
+                end
+            end)
+        end
+    end)
+
+    dragFrame.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement then
+            dragInput = input
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragToggle then
+            local delta = input.Position - dragStart
+            mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+makeDraggable(titleBar, main)
+
+-- Button creator
+local function createButton(name)
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.new(1, -10, 0, 35)
+    button.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
+    button.TextColor3 = Color3.fromRGB(220, 220, 220)
+    button.Font = Enum.Font.Gotham
+    button.TextSize = 16
+    button.Text = name
+    button.AutoButtonColor = false
+    
+    local corner = Instance.new("UICorner", button)
+    corner.CornerRadius = UDim.new(0, 4)
+    
+    local stroke = Instance.new("UIStroke", button)
+    stroke.Color = Color3.fromRGB(60, 60, 65)
+    stroke.Thickness = 1
+    
+    button.MouseEnter:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(55, 55, 60)}):Play()
+    end)
+    
+    button.MouseLeave:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(45, 45, 50)}):Play()
+    end)
+    
+    button.MouseButton1Down:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(65, 65, 70)}):Play()
+    end)
+    
+    button.MouseButton1Up:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(55, 55, 60)}):Play()
+    end)
+    
+    return button
+end
+
+-- Cleanup function to remove all effects
+local function cleanupAll()
+    -- Disable all toggles
+    TeleWalkOn = false
+    NoClipOn = false
+    InfJumpOn = false
+    
+    -- Disconnect all connections
+    for name, conn in pairs(conns) do
+        if conn then
+            conn:Disconnect()
+            conns[name] = nil
+        end
+    end
+    
+    -- Remove ESP highlights
+    for _, obj in pairs(workspace:GetDescendants()) do
+        if obj:FindFirstChild("APLUSESP") then
+            obj.APLUSESP:Destroy()
+        end
+    end
+    
+    -- Reset target
+    targetPlayer = nil
+end
+
+-- ESP System
+local function applyESP(obj, name, color)
+    if obj:FindFirstChild("Head") and not obj:FindFirstChild("APLUSESP") then
+        local tag = Instance.new("BillboardGui", obj.Head)
+        tag.Name = "APLUSESP"
+        tag.Size = UDim2.new(0, 100, 0, 40)
+        tag.AlwaysOnTop = true
+        local txt = Instance.new("TextLabel", tag)
+        txt.Size = UDim2.new(1,0,1,0)
+        txt.BackgroundTransparency = 1
+        txt.TextColor3 = color or Color3.new(1,1,1)
+        txt.Text = name
+        txt.Font = Enum.Font.Gotham
+        txt.TextSize = 14
+        local h = Instance.new("Highlight", obj)
+        h.Name = "APLUSESP"
+        h.FillTransparency = 0.8
+        h.FillColor = color or Color3.fromRGB(255,255,255)
+        h.OutlineColor = Color3.fromRGB(255,255,255)
+        h.OutlineTransparency = 0
+    end
+end
+
+-- Player ESP
+local playerEspBtn = createButton("Player ESP")
+playerEspBtn.Parent = scroll
+
+playerEspBtn.MouseButton1Click:Connect(function()
+    for _, plr in pairs(Players:GetPlayers()) do
+        if plr ~= lp and plr.Character then
+            applyESP(plr.Character, plr.Name, Color3.fromRGB(85, 170, 255))
+        end
+    end
+end)
+
+-- Tool ESP
+local toolEspBtn = createButton("Tool ESP")
+toolEspBtn.Parent = scroll
+
+toolEspBtn.MouseButton1Click:Connect(function()
+    for _, tool in pairs(workspace:GetDescendants()) do
+        if tool:IsA("Tool") and not tool:FindFirstChild("APLUSESP") then
+            local h = Instance.new("Highlight", tool)
+            h.Name = "APLUSESP"
+            h.FillTransparency = 0.8
+            h.FillColor = Color3.fromRGB(255, 255, 0)
+            h.OutlineColor = Color3.fromRGB(255,255,0)
+            local tag = Instance.new("BillboardGui", tool:FindFirstChildWhichIsA("BasePart") or tool)
+            tag.Name = "APLUSESP"
+            tag.Size = UDim2.new(0, 100, 0, 40)
+            tag.AlwaysOnTop = true
+            local txt = Instance.new("TextLabel", tag)
+            txt.Size = UDim2.new(1,0,1,0)
+            txt.BackgroundTransparency = 1
+            txt.TextColor3 = Color3.new(1,1,0)
+            txt.Text = tool.Name
+            txt.Font = Enum.Font.Gotham
+            txt.TextSize = 14
+        end
+    end
+end)
+
+-- NoClip
+local noClipBtn = createButton("NoClip: OFF")
+noClipBtn.Parent = scroll
+
+noClipBtn.MouseButton1Click:Connect(function()
+    NoClipOn = not NoClipOn
+    noClipBtn.Text = "NoClip: " .. (NoClipOn and "ON" or "OFF")
+    
+    if NoClipOn and not conns["noclip"] then
+        conns["noclip"] = RunService.Stepped:Connect(function()
+            if lp.Character and lp.Character:FindFirstChildOfClass("Humanoid") then
+                for _, p in pairs(lp.Character:GetDescendants()) do
+                    if p:IsA("BasePart") then p.CanCollide = false end
+                end
+            end
+        end)
+    elseif not NoClipOn and conns["noclip"] then
+        conns["noclip"]:Disconnect() 
+        conns["noclip"] = nil
+    end
+end)
+
+-- Sistema TeleWalk Refatorado
+local TeleWalkOn = false
+local TeleWalkConn = nil
+
+-- Configurações ajustáveis
+local TELEWALK_SPEED = 1 -- studs por passo
+local TELEWALK_INTERVAL = 0.05 -- segundos entre cada passo (controla a suavidade)
+
+local function createTeleWalkButton(parentFrame)
+    local teleWalkBtn = Instance.new("TextButton")
+    teleWalkBtn.Size = UDim2.new(1, -10, 0, 35)
+    teleWalkBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
+    teleWalkBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+    teleWalkBtn.Font = Enum.Font.Gotham
+    teleWalkBtn.TextSize = 16
+    teleWalkBtn.Text = "TeleWalk: OFF"
+    teleWalkBtn.AutoButtonColor = false
+    teleWalkBtn.Parent = parentFrame
+
+    -- Estilização do botão (opcional)
+    local corner = Instance.new("UICorner", teleWalkBtn)
+    corner.CornerRadius = UDim.new(0, 4)
+    
+    local stroke = Instance.new("UIStroke", teleWalkBtn)
+    stroke.Color = Color3.fromRGB(60, 60, 65)
+    stroke.Thickness = 1
+
+    -- Sistema TeleWalk melhorado
+    local function startTeleWalk()
+        local lastUpdate = tick()
+        
+        TeleWalkConn = RunService.Heartbeat:Connect(function(deltaTime)
+            local character = lp.Character
+            if not character then return end
+            
+            local humanoid = character:FindFirstChildOfClass("Humanoid")
+            local rootPart = character:FindFirstChild("HumanoidRootPart")
+            
+            if humanoid and rootPart then
+                local moveDirection = humanoid.MoveDirection
+                
+                -- Só se move se estiver pressionando teclas de movimento
+                if moveDirection.Magnitude > 0 then
+                    -- Controle de tempo para suavizar o movimento
+                    local now = tick()
+                    if now - lastUpdate >= TELEWALK_INTERVAL then
+                        lastUpdate = now
+                        
+                        -- Calcula a nova posição
+                        local newPosition = rootPart.Position + (moveDirection.Unit * TELEWALK_SPEED)
+                        
+                        -- Move suavemente mantendo a rotação
+                        rootPart.CFrame = CFrame.new(newPosition, newPosition + moveDirection)
+                    end
+                end
+            end
+        end)
+    end
+
+    teleWalkBtn.MouseButton1Click:Connect(function()
+        TeleWalkOn = not TeleWalkOn
+        
+        if TeleWalkOn then
+            teleWalkBtn.Text = "TeleWalk: ON"
+            startTeleWalk()
+        else
+            teleWalkBtn.Text = "TeleWalk: OFF"
+            if TeleWalkConn then
+                TeleWalkConn:Disconnect()
+                TeleWalkConn = nil
+            end
+        end
+    end)
+
+    return teleWalkBtn
+end
+
+-- Como usar:
+-- Substitua o botão antigo por:
+-- local teleWalkBtn = createTeleWalkButton(scroll) -- 'scroll' é o frame pai
+
+-- InfJump
+local infJumpBtn = createButton("InfJump: OFF")
+infJumpBtn.Parent = scroll
+
+infJumpBtn.MouseButton1Click:Connect(function()
+    InfJumpOn = not InfJumpOn
+    infJumpBtn.Text = "InfJump: " .. (InfJumpOn and "ON" or "OFF")
+    
+    if InfJumpOn then
+        conns["infjump"] = UserInputService.JumpRequest:Connect(function()
+            if lp.Character and lp.Character:FindFirstChildOfClass("Humanoid") then
+                lp.Character:FindFirstChildOfClass("Humanoid"):ChangeState("Jumping")
+            end
+        end)
+    elseif conns["infjump"] then
+        conns["infjump"]:Disconnect()
+        conns["infjump"] = nil
+    end
+end)
+
+-- Target System
+local selectedName = Instance.new("TextLabel", scroll)
+selectedName.Size = UDim2.new(1, -10, 0, 25)
+selectedName.Text = "Target: NONE"
+selectedName.TextColor3 = Color3.fromRGB(220, 220, 220)
+selectedName.BackgroundTransparency = 1
+selectedName.Font = Enum.Font.Gotham
+selectedName.TextSize = 14
+selectedName.TextXAlignment = Enum.TextXAlignment.Left
+
+-- Select Target
+local selectTargetBtn = createButton("Select Target")
+selectTargetBtn.Parent = scroll
+
+selectTargetBtn.MouseButton1Click:Connect(function()
+    local others = {} 
+    for _,p in pairs(Players:GetPlayers()) do 
+        if p ~= lp then table.insert(others, p) end 
+    end
+    targetPlayer = #others > 0 and others[math.random(1, #others)] or nil
+    selectedName.Text = targetPlayer and ("Target: " .. targetPlayer.Name) or "Target: NONE"
+end)
+
+-- TP to Target
+local tpTargetBtn = createButton("TP to Target")
+tpTargetBtn.Parent = scroll
+
+tpTargetBtn.MouseButton1Click:Connect(function()
+    if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") and lp.Character then
+        lp.Character:PivotTo(targetPlayer.Character.HumanoidRootPart.CFrame + Vector3.new(0, 3, 0))
+    end
+end)
+
+-- Stare Target
+local stareTargetBtn = createButton("Stare Target")
+stareTargetBtn.Parent = scroll
+
+stareTargetBtn.MouseButton1Click:Connect(function()
+    if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") and lp.Character and lp.Character:FindFirstChild("HumanoidRootPart") then
+        lp.Character.HumanoidRootPart.CFrame = CFrame.new(lp.Character.HumanoidRootPart.Position, targetPlayer.Character.HumanoidRootPart.Position)
+    end
+end)
+
+-- Close GUI (with full cleanup)
+local closeBtn = createButton("Close (X)")
+closeBtn.Parent = scroll
+closeBtn.BackgroundColor3 = Color3.fromRGB(60, 30, 30)
+closeBtn.MouseEnter:Connect(function()
+    TweenService:Create(closeBtn, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(80, 40, 40)}):Play()
+end)
+closeBtn.MouseLeave:Connect(function()
+    TweenService:Create(closeBtn, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(60, 30, 30)}):Play()
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+    cleanupAll()  -- Cleanup all functions first
+    gui:Destroy()
+    getgenv().APLUS0X1 = nil
+end)
